@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <!-- iOS 노치 및 홈 인디케이터 영역 전체 활용을 위한 viewport-fit=cover 설정 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>나의 할 일 & 메모</title>
+
+  <!-- iOS 사파리 홈 화면 추가(PWA) 전용 메타 태그 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="나의 할 일 & 메모" />
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+
+  <!-- SVG 기반 애플 터치 아이콘 (홈 화면 아이콘용) -->
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23007AFF'/%3E%3Cstop offset='100%25' stop-color='%2334C759'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='180' height='180' rx='40' fill='url(%23g)'/%3E%3Cpath d='M52 92l24 24 52-52' fill='none' stroke='%23ffffff' stroke-width='16' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+
+  <!-- Tailwind CSS 로드 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', '"Apple SD Gothic Neo"', '"Noto Sans KR"', 'sans-serif'],
+          },
+          colors: {
+            ios: {
+              bg: '#F2F2F7',
+              darkBg: '#000000',
+              card: '#FFFFFF',
+              darkCard: '#1C1C1E',
+              darkElevated: '#2C2C2E',
+              blue: '#007AFF',
+              darkBlue: '#0A84FF',
+              green: '#34C759',
+              orange: '#FF9500',
+              red: '#FF3B30',
+              purple: '#AF52DE',
+              gray: '#8E8E93',
+              separator: '#C6C6C8',
+              darkSeparator: '#38383A'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* iOS Safe Area 및 네이티브 앱 질감 최적화 */
+    :root {
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+    }
+
+    body {
+      overscroll-behavior-y: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    input, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .safe-pt {
+      padding-top: calc(var(--sat) + 12px);
+    }
+
+    .safe-pb-nav {
+      padding-bottom: calc(var(--sab) + 8px);
+    }
+
+    .safe-pb-main {
+      padding-bottom: calc(var(--sab) + 96px);
+    }
+
+    /* iOS 반투명 블러 효과 */
+    .ios-blur {
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+    }
+
+    /* 체크박스 바운스 애니메이션 */
+    @keyframes checkBounce {
+      0% { transform: scale(1); }
+      40% { transform: scale(0.82); }
+      75% { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+    .animate-check {
+      animation: checkBounce 0.28s cubic-bezier(0.25, 1, 0.5, 1);
+    }
+
+    /* 하단 시트 슬라이드 업 애니메이션 */
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .animate-sheet {
+      animation: slideUp 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 스크롤바 숨김 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-ios-bg dark:bg-ios-darkBg text-gray-900 dark:text-white font-sans antialiased transition-colors duration-200">
+
+  <!-- 상단 네비게이션 헤더 (iOS Large Title 스타일) -->
+  <header class="sticky top-0 z-30 bg-ios-bg/85 dark:bg-ios-darkBg/85 ios-blur border-b border-gray-200/60 dark:border-ios-darkSeparator/60 safe-pt px-5 pb-3 transition-colors">
+    <div class="max-w-lg mx-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <p id="header-date" class="text-xs font-semibold uppercase tracking-wider text-ios-gray"></p>
+          <h1 id="header-title" class="text-2xl font-bold tracking-tight mt-0.5">할 일</h1>
+        </div>
+        <div class="flex items-center gap-2">
+          <!-- 다크모드 빠른 토글 버튼 -->
+          <button id="theme-toggle-btn" aria-label="테마 전환" class="w-9 h-9 rounded-full bg-white dark:bg-ios-darkCard shadow-sm border border-gray-200/70 dark:border-gray-800 flex items-center justify-center text-gray-700 dark:text-gray-200 active:scale-90 transition-transform">
+            <!-- 아이콘은 JS에서 렌더링 -->
+          </button>
+          <!-- 새 항목 추가 버튼 (+) -->
+          <button id="header-add-btn" aria-label="새 항목 추가" class="w-9 h-9 rounded-full bg-ios-blue dark:bg-ios-darkBlue text-white shadow-sm flex items-center justify-center active:scale-90 transition-transform">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 홈 화면 추가 안내 배너 (Standalone 모드에서는 자동 숨김) -->
+      <div id="pwa-install-banner" class="hidden mt-3 bg-white dark:bg-ios-darkCard rounded-2xl p-3 shadow-sm border border-blue-500/20 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-blue-500/10 text-ios-blue dark:text-ios-darkBlue flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 8.25H7.5a2.25 2.25 0 00-2.25 2.25v9a2.25 2.25 0 002.25 2.25h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25H15m0-3l-3-3m0 0l-3 3m3-3V15" />
+            </svg>
+          </div>
+          <div class="truncate">
+            <p class="text-xs font-semibold text-gray-900 dark:text-white truncate">아이폰 홈 화면에 추가하기</p>
+            <p class="text-[11px] text-ios-gray truncate">하단 공유 버튼 &rarr; '홈 화면에 추가' 선택</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button onclick="switchTab('guide')" class="text-xs font-semibold text-ios-blue dark:text-ios-darkBlue px-2.5 py-1.5 rounded-lg bg-blue-500/10 active:opacity-70">
+            방법 보기
+          </button>
+          <button onclick="dismissInstallBanner()" aria-label="배너 닫기" class="p-1.5 text-ios-gray hover:text-gray-600 dark:hover:text-gray-300">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 콘텐츠 컨테이너 -->
+  <main class="max-w-lg mx-auto px-4 pt-4 safe-pb-main">
+
+    <!-- ==================== 탭 1: 할 일 (TASKS) ==================== -->
+    <section id="view-tasks" class="space-y-4">
+      <!-- 오늘의 진행률 요약 카드 -->
+      <div class="bg-white dark:bg-ios-darkCard rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <span class="text-xs font-medium text-ios-gray">오늘의 달성률</span>
+            <div class="flex items-baseline gap-1.5 mt-0.5">
+              <span id="progress-percent" class="text-2xl font-bold text-gray-900 dark:text-white">0%</span>
+              <span id="progress-count" class="text-xs text-ios-gray">(0/0 완료)</span>
+            </div>
+          </div>
+          <span id="progress-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-500/10 text-ios-blue dark:text-ios-darkBlue">
+            시작해 볼까요?
+          </span>
+        </div>
+        <!-- 프로그레스 바 -->
+        <div class="w-full h-2.5 bg-gray-100 dark:bg-ios-darkElevated rounded-full overflow-hidden">
+          <div id="progress-bar" class="h-full bg-ios-blue dark:bg-ios-darkBlue rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 카테고리 필터 필(Pill) 바 + 동적 카테고리 관리 버튼 -->
+      <div id="category-filters" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+        <!-- JS에서 필터 버튼 및 '+ 관리' 버튼 렌더링 -->
+      </div>
+
+      <!-- 빠른 할 일 인라인 입력창 -->
+      <form id="quick-task-form" class="bg-white dark:bg-ios-darkCard rounded-2xl p-2 pl-4 shadow-sm flex items-center gap-2">
+        <input
+          type="text"
+          id="quick-task-input"
+          placeholder="오늘 해야 할 공부나 숙제 입력..."
+          class="w-full bg-transparent text-sm text-gray-900 dark:text-white placeholder-ios-gray focus:outline-none py-2"
+          autocomplete="off"
+        />
+        <button type="submit" class="shrink-0 px-3.5 py-2 rounded-xl bg-ios-blue dark:bg-ios-darkBlue text-white text-xs font-semibold active:scale-95 transition-transform">
+          추가
+        </button>
+      </form>
+
+      <!-- 할 일 목록 컨테이너 -->
+      <div id="task-list" class="space-y-2.5">
+        <!-- JS에서 카드 렌더링 -->
+      </div>
+
+      <!-- 완료된 항목 정리 버튼 -->
+      <div id="completed-actions" class="hidden pt-2 flex justify-center">
+        <button onclick="clearCompletedTasks()" class="text-xs font-medium text-ios-gray hover:text-ios-red transition-colors px-4 py-2 rounded-full bg-white/70 dark:bg-ios-darkCard/70">
+          완료된 할 일 모두 지우기
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 탭 2: 빠른 메모 (QUICK NOTES) ==================== -->
+    <section id="view-notes" class="hidden space-y-4">
+      <!-- iOS 스타일 검색 바 -->
+      <div class="relative">
+        <svg class="w-4 h-4 text-ios-gray absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+        </svg>
+        <input
+          type="text"
+          id="note-search-input"
+          placeholder="메모 제목 또는 내용 검색"
+          class="w-full bg-gray-200/75 dark:bg-ios-darkCard rounded-xl pl-9 pr-4 py-2.5 text-sm text-gray-900 dark:text-white placeholder-ios-gray focus:outline-none focus:ring-2 focus:ring-ios-blue/40 transition-all"
+        />
+      </div>
+
+      <!-- 메모 카드 그리드/리스트 -->
+      <div id="note-list" class="grid grid-cols-1 gap-3">
+        <!-- JS에서 메모 카드 렌더링 -->
+      </div>
+    </section>
+
+    <!-- ==================== 탭 3: 설정 및 홈 화면 가이드 (GUIDE & SETTINGS) ==================== -->
+    <section id="view-guide" class="hidden space-y-5">
+      <!-- 동적 카테고리 관리 섹션 -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between px-2">
+          <p class="text-xs font-semibold text-ios-gray uppercase">카테고리 관리</p>
+          <button onclick="openCategoryModal()" class="text-xs font-semibold text-ios-blue dark:text-ios-darkBlue active:opacity-70">
+            + 새 카테고리 추가
+          </button>
+        </div>
+
+        <div class="bg-white dark:bg-ios-darkCard rounded-2xl p-4 shadow-sm space-y-3">
+          <p class="text-xs text-ios-gray leading-relaxed">
+            원하는 과목이나 활동 카테고리를 자유롭게 추가하거나 삭제할 수 있습니다. (최소 1개 유지)
+          </p>
+          <div id="settings-category-list" class="divide-y divide-gray-100 dark:divide-ios-darkSeparator">
+            <!-- JS에서 등록된 카테고리 목록 렌더링 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 현재 실행 모드 상태 카드 -->
+      <div class="bg-white dark:bg-ios-darkCard rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div id="standalone-status-icon" class="w-10 h-10 rounded-xl bg-green-500/15 text-ios-green flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" />
+            </svg>
+          </div>
+          <div>
+            <p id="standalone-status-title" class="text-sm font-bold">브라우저 모드로 실행 중</p>
+            <p id="standalone-status-desc" class="text-xs text-ios-gray mt-0.5">홈 화면에 추가하면 전체 화면 앱으로 동작합니다.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 사파리 홈 화면 추가 3단계 가이드 -->
+      <div class="bg-white dark:bg-ios-darkCard rounded-2xl p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold">아이폰 홈 화면에 추가하는 방법</h2>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-blue-500/10 text-ios-blue dark:text-ios-darkBlue">Safari 권장</span>
+        </div>
+
+        <ol class="space-y-4 text-sm">
+          <!-- Step 1 -->
+          <li class="flex items-start gap-3.5">
+            <span class="w-6 h-6 rounded-full bg-ios-blue dark:bg-ios-darkBlue text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
+            <div class="space-y-1">
+              <p class="font-semibold">Safari 하단 메뉴에서 '공유' 아이콘 탭</p>
+              <p class="text-xs text-ios-gray leading-relaxed">
+                화면 맨 아래 중앙에 있는 네모에서 위쪽 화살표가 나오는 아이콘
+                <span class="inline-flex items-center justify-center w-5 h-5 rounded bg-gray-100 dark:bg-ios-darkElevated text-ios-blue dark:text-ios-darkBlue align-middle mx-0.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 8.25H7.5a2.25 2.25 0 00-2.25 2.25v9a2.25 2.25 0 002.25 2.25h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25H15m0-3l-3-3m0 0l-3 3m3-3V15" />
+                  </svg>
+                </span>
+                을 눌러주세요.
+              </p>
+            </div>
+          </li>
+
+          <!-- Step 2 -->
+          <li class="flex items-start gap-3.5">
+            <span class="w-6 h-6 rounded-full bg-ios-blue dark:bg-ios-darkBlue text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
+            <div class="space-y-1">
+              <p class="font-semibold">메뉴를 아래로 내려 '홈 화면에 추가' 선택</p>
+              <p class="text-xs text-ios-gray leading-relaxed">
+                공유 시트 목록에서 플러스(+) 모양의
+                <span class="font-medium text-gray-800 dark:text-gray-200">'홈 화면에 추가'</span> 항목을 찾아 탭합니다.
+              </p>
+            </div>
+          </li>
+
+          <!-- Step 3 -->
+          <li class="flex items-start gap-3.5">
+            <span class="w-6 h-6 rounded-full bg-ios-blue dark:bg-ios-darkBlue text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
+            <div class="space-y-1">
+              <p class="font-semibold">우측 상단 '추가' 버튼을 눌러 완료</p>
+              <p class="text-xs text-ios-gray leading-relaxed">
+                아이폰 배경화면에 앱 아이콘이 생성되며, 실행 시 주소창 없는 네이티브 앱처럼 열립니다.
+              </p>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <!-- iOS 스타일 설정 리스트 그룹 -->
+      <div class="space-y-1.5">
+        <p class="text-xs font-semibold text-ios-gray px-2 uppercase">앱 설정 및 데이터</p>
+        <div class="bg-white dark:bg-ios-darkCard rounded-2xl overflow-hidden shadow-sm divide-y divide-gray-100 dark:divide-ios-darkSeparator">
+          <!-- 다크 모드 스위치 행 -->
+          <div class="flex items-center justify-between px-4 py-3.5">
+            <div class="flex items-center gap-3">
+              <div class="w-7 h-7 rounded-lg bg-indigo-500 text-white flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+                </svg>
+              </div>
+              <span class="text-sm font-medium">다크 모드</span>
+            </div>
+            <button id="settings-dark-switch" onclick="toggleTheme()" role="switch" aria-checked="false" class="w-12 h-7 rounded-full bg-gray-200 dark:bg-ios-green p-0.5 transition-colors duration-200 relative">
+              <span id="settings-dark-knob" class="block w-6 h-6 rounded-full bg-white shadow transform transition-transform duration-200 translate-x-0"></span>
+            </button>
+          </div>
+
+          <!-- 샘플 데이터 복원 행 -->
+          <button onclick="resetSampleData()" class="w-full flex items-center justify-between px-4 py-3.5 text-left active:bg-gray-50 dark:active:bg-ios-darkElevated transition-colors">
+            <div class="flex items-center gap-3">
+              <div class="w-7 h-7 rounded-lg bg-ios-orange text-white flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                </svg>
+              </div>
+              <span class="text-sm font-medium">기본 카테고리 및 예시 복원</span>
+            </div>
+            <svg class="w-4 h-4 text-ios-gray" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+            </svg>
+          </button>
+
+          <!-- 전체 데이터 초기화 행 -->
+          <button onclick="openConfirmModal()" class="w-full flex items-center justify-between px-4 py-3.5 text-left active:bg-gray-50 dark:active:bg-ios-darkElevated transition-colors">
+            <div class="flex items-center gap-3">
+              <div class="w-7 h-7 rounded-lg bg-ios-red text-white flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                </svg>
+              </div>
+              <span class="text-sm font-medium text-ios-red">모든 할 일과 메모 삭제</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 하단 iOS 탭 바 (Tab Bar) -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/85 dark:bg-ios-darkCard/85 ios-blur border-t border-gray-200/70 dark:border-ios-darkSeparator/70 safe-pb-nav pt-2 px-4">
+    <div class="max-w-lg mx-auto grid grid-cols-3 gap-1">
+      <button onclick="switchTab('tasks')" id="tab-btn-tasks" class="flex flex-col items-center justify-center py-1 text-ios-blue dark:text-ios-darkBlue transition-colors">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span class="text-[10px] font-semibold mt-0.5">할 일</span>
+      </button>
+
+      <button onclick="switchTab('notes')" id="tab-btn-notes" class="flex flex-col items-center justify-center py-1 text-ios-gray transition-colors">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
+        </svg>
+        <span class="text-[10px] font-semibold mt-0.5">빠른 메모</span>
+      </button>
+
+      <button onclick="switchTab('guide')" id="tab-btn-guide" class="flex flex-col items-center justify-center py-1 text-ios-gray transition-colors">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
+        </svg>
+        <span class="text-[10px] font-semibold mt-0.5">설정 및 안내</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== 모달 1: 할 일 상세 추가/수정 시트 ==================== -->
+  <div id="task-modal" class="fixed inset-0 z-50 hidden">
+    <div onclick="closeTaskModal()" class="absolute inset-0 bg-black/40 backdrop-blur-xs"></div>
+    <div class="absolute bottom-0 inset-x-0 max-w-lg mx-auto bg-ios-bg dark:bg-ios-darkCard rounded-t-3xl p-5 pb-8 shadow-2xl animate-sheet max-h-[88vh] overflow-y-auto">
+      <div class="w-10 h-1 bg-gray-300 dark:bg-gray-600 rounded-full mx-auto mb-4"></div>
+      <div class="flex items-center justify-between mb-4">
+        <button onclick="closeTaskModal()" class="text-sm text-ios-blue dark:text-ios-darkBlue font-medium">취소</button>
+        <h3 id="task-modal-title" class="text-base font-bold">새 할 일</h3>
+        <button onclick="saveTaskFromModal()" class="text-sm text-ios-blue dark:text-ios-darkBlue font-bold">저장</button>
+      </div>
+
+      <div class="space-y-4">
+        <div class="bg-white dark:bg-ios-darkElevated rounded-2xl p-3.5">
+          <input type="text" id="modal-task-text" placeholder="무엇을 해야 하나요?" class="w-full bg-transparent text-base font-medium focus:outline-none" />
+        </div>
+
+        <!-- 카테고리 선택 (동적 렌더링 + 빠른 추가 링크) -->
+        <div>
+          <div class="flex items-center justify-between mb-2 px-1">
+            <label class="text-xs font-semibold text-ios-gray">카테고리</label>
+            <button type="button" onclick="openCategoryModal()" class="text-xs font-semibold text-ios-blue dark:text-ios-darkBlue">
+              + 카테고리 관리
+            </button>
+          </div>
+          <div id="modal-category-options" class="grid grid-cols-3 gap-2">
+            <!-- JS 렌더링 -->
+          </div>
+        </div>
+
+        <!-- 우선순위 선택 -->
+        <div>
+          <label class="block text-xs font-semibold text-ios-gray mb-2 px-1">우선순위</label>
+          <div id="modal-priority-options" class="grid grid-cols-3 gap-2">
+            <!-- JS 렌더링 -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 모달 2: 빠른 메모 작성/편집 시트 ==================== -->
+  <div id="note-modal" class="fixed inset-0 z-50 hidden">
+    <div onclick="closeNoteModal()" class="absolute inset-0 bg-black/40 backdrop-blur-xs"></div>
+    <div class="absolute bottom-0 inset-x-0 max-w-lg mx-auto bg-white dark:bg-ios-darkCard rounded-t-3xl p-5 pb-8 shadow-2xl animate-sheet h-[82vh] flex flex-col">
+      <div class="w-10 h-1 bg-gray-300 dark:bg-gray-600 rounded-full mx-auto mb-4 shrink-0"></div>
+      <div class="flex items-center justify-between mb-4 shrink-0">
+        <button onclick="closeNoteModal()" class="text-sm text-ios-blue dark:text-ios-darkBlue font-medium">닫기</button>
+        <span class="text-xs text-ios-gray" id="note-modal-date">새 메모</span>
+        <button onclick="saveNoteFromModal()" class="text-sm text-ios-blue dark:text-ios-darkBlue font-bold">완료</button>
+      </div>
+
+      <input
+        type="text"
+        id="modal-note-title"
+        placeholder="메모 제목"
+        class="w-full bg-transparent text-xl font-bold mb-3 focus:outline-none shrink-0"
+      />
+      <textarea
+        id="modal-note-body"
+        placeholder="여기에 내용을 자유롭게 적어보세요..."
+        class="w-full flex-1 bg-transparent text-sm leading-relaxed resize-none focus:outline-none"
+      ></textarea>
+    </div>
+  </div>
+
+  <!-- ==================== 모달 3: 동적 카테고리 추가/관리 시트 ==================== -->
+  <div id="category-modal" class="fixed inset-0 z-50 hidden">
+    <div onclick="closeCategoryModal()" class="absolute inset-0 bg-black/40 backdrop-blur-xs"></div>
+    <div class="absolute bottom-0 inset-x-0 max-w-lg mx-auto bg-ios-bg dark:bg-ios-darkCard rounded-t-3xl p-5 pb-8 shadow-2xl animate-sheet max-h-[85vh] flex flex-col">
+      <div class="w-10 h-1 bg-gray-300 dark:bg-gray-600 rounded-full mx-auto mb-4 shrink-0"></div>
+      <div class="flex items-center justify-between mb-4 shrink-0">
+        <span class="w-10"></span>
+        <h3 class="text-base font-bold">카테고리 관리</h3>
+        <button onclick="closeCategoryModal()" class="text-sm text-ios-blue dark:text-ios-darkBlue font-bold">완료</button>
+      </div>
+
+      <!-- 새 카테고리 추가 폼 -->
+      <form id="add-category-form" class="bg-white dark:bg-ios-darkElevated rounded-2xl p-3.5 space-y-3 mb-4 shrink-0">
+        <div class="flex items-center gap-2">
+          <input
+            type="text"
+            id="new-category-name"
+            maxlength="10"
+            placeholder="새 카테고리 이름 (최대 10자)"
+            class="w-full bg-gray-100 dark:bg-ios-darkCard rounded-xl px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ios-blue/40"
+            autocomplete="off"
+          />
+          <button type="submit" class="shrink-0 px-4 py-2.5 rounded-xl bg-ios-blue dark:bg-ios-darkBlue text-white text-xs font-bold active:scale-95 transition-transform">
+            추가
+          </button>
+        </div>
+
+        <!-- 7가지 iOS 컬러 테마 선택 -->
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-xs font-medium text-ios-gray">배지 색상</span>
+          <div id="category-color-picker" class="flex items-center gap-2.5">
+            <!-- JS에서 컬러 원형 버튼 렌더링 -->
+          </div>
+        </div>
+      </form>
+
+      <!-- 현재 등록된 카테고리 목록 (삭제 가능) -->
+      <div class="flex-1 overflow-y-auto space-y-1.5">
+        <p class="text-xs font-semibold text-ios-gray px-1">등록된 카테고리 (탭하여 삭제)</p>
+        <div id="modal-category-manage-list" class="bg-white dark:bg-ios-darkElevated rounded-2xl divide-y divide-gray-100 dark:divide-ios-darkSeparator">
+          <!-- JS 렌더링 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 모달 4: iOS 스타일 확인 Alert ==================== -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center px-8">
+    <div onclick="closeConfirmModal()" class="absolute inset-0 bg-black/40 backdrop-blur-xs"></div>
+    <div class="relative w-full max-w-xs bg-white/95 dark:bg-ios-darkCard/95 ios-blur rounded-2xl overflow-hidden shadow-xl text-center">
+      <div class="p-5">
+        <h4 class="text-base font-bold mb-1">모든 데이터 삭제</h4>
+        <p class="text-xs text-ios-gray leading-relaxed">저장된 모든 할 일과 메모가 영구적으로 삭제됩니다. 계속할까요?</p>
+      </div>
+      <div class="grid grid-cols-2 border-t border-gray-200 dark:border-ios-darkSeparator divide-x divide-gray-200 dark:divide-ios-darkSeparator">
+        <button onclick="closeConfirmModal()" class="py-3 text-sm font-medium text-ios-blue dark:text-ios-darkBlue active:bg-gray-100 dark:active:bg-ios-darkElevated">
+          취소
+        </button>
+        <button onclick="wipeAllData()" class="py-3 text-sm font-bold text-ios-red active:bg-gray-100 dark:active:bg-ios-darkElevated">
+          삭제
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 메시지 배너 -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toast-text" class="px-4 py-2 rounded-full bg-gray-900/90 dark:bg-white/90 text-white dark:text-gray-900 text-xs font-semibold shadow-lg"></div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 상태 관리 및 전용 LocalStorage 키 설정
+    // ==========================================
+    const STORAGE_KEYS = {
+      TASKS: 'son_pwa_todos_v2',
+      NOTES: 'son_pwa_notes_v2',
+      CATEGORIES: 'son_pwa_categories_v2',
+      THEME: 'son_pwa_theme_v2',
+      BANNER_DISMISSED: 'son_pwa_banner_dismissed_v2'
+    };
+
+    // 7가지 iOS 스타일 컬러 팔레트
+    const COLOR_THEMES = [
+      { id: 'blue', name: '블루', dot: 'bg-blue-500', badge: 'bg-blue-500/12 text-blue-600 dark:text-blue-400' },
+      { id: 'emerald', name: '그린', dot: 'bg-emerald-500', badge: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400' },
+      { id: 'indigo', name: '인디고', dot: 'bg-indigo-500', badge: 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400' },
+      { id: 'amber', name: '앰버', dot: 'bg-amber-500', badge: 'bg-amber-500/12 text-amber-600 dark:text-amber-400' },
+      { id: 'purple', name: '퍼플', dot: 'bg-purple-500', badge: 'bg-purple-500/12 text-purple-600 dark:text-purple-400' },
+      { id: 'pink', name: '핑크', dot: 'bg-pink-500', badge: 'bg-pink-500/12 text-pink-600 dark:text-pink-400' },
+      { id: 'teal', name: '틸', dot: 'bg-teal-500', badge: 'bg-teal-500/12 text-teal-600 dark:text-teal-400' }
+    ];
+
+    // 초기 기본 카테고리 (학교, 국어, 영어, 수학, 시험후, 개인)
+    const DEFAULT_CATEGORIES = [
+      { id: 'cat_school', label: '학교', colorId: 'blue' },
+      { id: 'cat_korean', label: '국어', colorId: 'emerald' },
+      { id: 'cat_english', label: '영어', colorId: 'indigo' },
+      { id: 'cat_math', label: '수학', colorId: 'amber' },
+      { id: 'cat_after_exam', label: '시험후', colorId: 'purple' },
+      { id: 'cat_personal', label: '개인', colorId: 'pink' }
+    ];
+
+    const PRIORITIES = [
+      { id: 'high', label: '높음', dot: 'bg-ios-red', text: 'text-ios-red' },
+      { id: 'medium', label: '보통', dot: 'bg-ios-orange', text: 'text-ios-orange' },
+      { id: 'low', label: '낮음', dot: 'bg-ios-green', text: 'text-ios-green' }
+    ];
+
+    const SAMPLE_TASKS = [
+      {
+        id: 'st1',
+        text: '내일 학교 준비물 챙기기 (체육복, 알림장)',
+        category: 'cat_school',
+        priority: 'high',
+        completed: false,
+        createdAt: Date.now() - 1800000
+      },
+      {
+        id: 'st2',
+        text: '수학 문제집 2단원 오답 노트 정리하기',
+        category: 'cat_math',
+        priority: 'high',
+        completed: false,
+        createdAt: Date.now() - 3600000
+      },
+      {
+        id: 'st3',
+        text: '영어 단어 20개 외우고 테스트 보기',
+        category: 'cat_english',
+        priority: 'medium',
+        completed: false,
+        createdAt: Date.now() - 5400000
+      },
+      {
+        id: 'st4',
+        text: '국어 교과서 지문 읽고 핵심 내용 요약하기',
+        category: 'cat_korean',
+        priority: 'medium',
+        completed: true,
+        createdAt: Date.now() - 7200000
+      },
+      {
+        id: 'st5',
+        text: '시험 끝나고 읽을 추리소설 책 빌리기',
+        category: 'cat_after_exam',
+        priority: 'low',
+        completed: false,
+        createdAt: Date.now() - 9000000
+      }
+    ];
+
+    const SAMPLE_NOTES = [
+      {
+        id: 'sn1',
+        title: '나의 할 일 & 메모 앱 사용법',
+        body: '• 위쪽 카테고리 바에서 과목별로 할 일을 모아볼 수 있어요.\n• 맨 오른쪽 [+ 관리] 버튼을 누르면 새로운 카테고리를 직접 만들거나 지울 수 있어요!\n• 사파리 하단 공유 버튼 -> [홈 화면에 추가]를 누르면 진짜 앱처럼 쓸 수 있어요.',
+        updatedAt: Date.now() - 1200000
+      },
+      {
+        id: 'sn2',
+        title: '시험 끝나고 하고 싶은 것들',
+        body: '1. 친구들이랑 보드게임 카페 가기\n2. 미뤄뒀던 영화 한 편 보기\n3. 주말에 늦잠 푹 자기',
+        updatedAt: Date.now() - 86400000
+      }
+    ];
+
+    let categories = [];
+    let tasks = [];
+    let notes = [];
+    let currentTab = 'tasks';
+    let selectedCategoryFilter = 'all';
+    let editingTaskId = null;
+    let modalSelectedCategory = 'cat_school';
+    let modalSelectedPriority = 'medium';
+    let editingNoteId = null;
+    let selectedNewCategoryColor = 'blue';
+
+    // ==========================================
+    // 2. 초기화 및 라이프사이클
+    // ==========================================
+    document.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      initHeaderDate();
+      checkStandaloneMode();
+      loadData();
+      renderAll();
+      bindEvents();
+    });
+
+    function initHeaderDate() {
+      const now = new Date();
+      const options = { month: 'long', day: 'numeric', weekday: 'long' };
+      document.getElementById('header-date').textContent = now.toLocaleDateString('ko-KR', options);
+    }
+
+    // Standalone(홈 화면에 추가되어 실행 중) 감지
+    function checkStandaloneMode() {
+      const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+      const banner = document.getElementById('pwa-install-banner');
+      const statusTitle = document.getElementById('standalone-status-title');
+      const statusDesc = document.getElementById('standalone-status-desc');
+
+      if (isStandalone) {
+        banner.classList.add('hidden');
+        statusTitle.textContent = '홈 화면 앱(Standalone)으로 실행 중';
+        statusDesc.textContent = '네이티브 앱과 동일한 전체 화면 모드로 작동하고 있습니다.';
+      } else {
+        const dismissed = localStorage.getItem(STORAGE_KEYS.BANNER_DISMISSED);
+        if (!dismissed) {
+          banner.classList.remove('hidden');
+        }
+      }
+    }
+
+    function dismissInstallBanner() {
+      document.getElementById('pwa-install-banner').classList.add('hidden');
+      localStorage.setItem(STORAGE_KEYS.BANNER_DISMISSED, 'true');
+    }
+
+    // ==========================================
+    // 3. 테마 (라이트 / 다크 모드) 제어
+    // ==========================================
+    function initTheme() {
+      const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const isDark = savedTheme ? savedTheme === 'dark' : prefersDark;
+      applyTheme(isDark);
+    }
+
+    function applyTheme(isDark) {
+      const html = document.documentElement;
+      const btn = document.getElementById('theme-toggle-btn');
+      const switchBtn = document.getElementById('settings-dark-switch');
+      const switchKnob = document.getElementById('settings-dark-knob');
+
+      if (isDark) {
+        html.classList.add('dark');
+        btn.innerHTML = `<svg class="w-4 h-4 text-yellow-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.758 17.303a.75.75 0 00-1.061-1.06l-1.591 1.59a.75.75 0 001.06 1.061l1.591-1.59zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.697 7.757a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 00-1.061 1.06l1.59 1.591z"/></svg>`;
+        if (switchBtn && switchKnob) {
+          switchBtn.setAttribute('aria-checked', 'true');
+          switchKnob.classList.add('translate-x-5');
+        }
+      } else {
+        html.classList.remove('dark');
+        btn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>`;
+        if (switchBtn && switchKnob) {
+          switchBtn.setAttribute('aria-checked', 'false');
+          switchKnob.classList.remove('translate-x-5');
+        }
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = !document.documentElement.classList.contains('dark');
+      localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
+      applyTheme(isDark);
+    }
+
+    // ==========================================
+    // 4. LocalStorage 데이터 로드 & 저장
+    // ==========================================
+    function loadData() {
+      try {
+        const rawCategories = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
+        const rawTasks = localStorage.getItem(STORAGE_KEYS.TASKS);
+        const rawNotes = localStorage.getItem(STORAGE_KEYS.NOTES);
+
+        categories = rawCategories ? JSON.parse(rawCategories) : [...DEFAULT_CATEGORIES];
+        if (!Array.isArray(categories) || categories.length === 0) {
+          categories = [...DEFAULT_CATEGORIES];
+        }
+
+        tasks = rawTasks ? JSON.parse(rawTasks) : [...SAMPLE_TASKS];
+        notes = rawNotes ? JSON.parse(rawNotes) : [...SAMPLE_NOTES];
+
+        if (!rawCategories) saveCategories();
+        if (!rawTasks) saveTasks();
+        if (!rawNotes) saveNotes();
+      } catch (e) {
+        console.error('데이터 로드 오류:', e);
+        categories = [...DEFAULT_CATEGORIES];
+        tasks = [...SAMPLE_TASKS];
+        notes = [...SAMPLE_NOTES];
+      }
+    }
+
+    function saveCategories() {
+      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(categories));
+    }
+
+    function saveTasks() {
+      localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
+    }
+
+    function saveNotes() {
+      localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes));
+    }
+
+    function getCategoryMeta(catId) {
+      const found = categories.find(c => c.id === catId);
+      const target = found || categories[0] || { id: 'fallback', label: '기타', colorId: 'blue' };
+      const theme = COLOR_THEMES.find(t => t.id === target.colorId) || COLOR_THEMES[0];
+      return {
+        id: target.id,
+        label: target.label,
+        dot: theme.dot,
+        badge: theme.badge
+      };
+    }
+
+    // ==========================================
+    // 5. 탭 전환 네비게이션
+    // ==========================================
+    function switchTab(tab) {
+      currentTab = tab;
+      const views = ['tasks', 'notes', 'guide'];
+      const titles = {
+        tasks: '할 일',
+        notes: '빠른 메모',
+        guide: '설정 및 안내'
+      };
+
+      document.getElementById('header-title').textContent = titles[tab];
+      const addBtn = document.getElementById('header-add-btn');
+      addBtn.style.visibility = tab === 'guide' ? 'hidden' : 'visible';
+
+      views.forEach(v => {
+        const section = document.getElementById(`view-${v}`);
+        const btn = document.getElementById(`tab-btn-${v}`);
+        if (v === tab) {
+          section.classList.remove('hidden');
+          btn.classList.remove('text-ios-gray');
+          btn.classList.add('text-ios-blue', 'dark:text-ios-darkBlue');
+        } else {
+          section.classList.add('hidden');
+          btn.classList.add('text-ios-gray');
+          btn.classList.remove('text-ios-blue', 'dark:text-ios-darkBlue');
+        }
+      });
+
+      if (tab === 'guide') {
+        renderSettingsCategoryList();
+      }
+    }
+
+    // ==========================================
+    // 6. 동적 카테고리 렌더링 및 추가/삭제
+    // ==========================================
+    function renderAll() {
+      renderCategoryFilters();
+      renderTasks();
+      renderNotes();
+      renderSettingsCategoryList();
+    }
+
+    function renderCategoryFilters() {
+      const container = document.getElementById('category-filters');
+
+      // 선택된 필터가 삭제된 경우 'all'로 복귀
+      if (selectedCategoryFilter !== 'all' && !categories.some(c => c.id === selectedCategoryFilter)) {
+        selectedCategoryFilter = 'all';
+      }
+
+      const allBtn = `
+        <button
+          onclick="setCategoryFilter('all')"
+          class="px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-all ${
+            selectedCategoryFilter === 'all'
+              ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900 shadow-xs'
+              : 'bg-white dark:bg-ios-darkCard text-ios-gray hover:text-gray-800 dark:hover:text-gray-200'
+          }"
+        >
+          전체
+        </button>
+      `;
+
+      const catBtns = categories.map(cat => {
+        const active = selectedCategoryFilter === cat.id;
+        return `
+          <button
+            onclick="setCategoryFilter('${cat.id}')"
+            class="px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-all ${
+              active
+                ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900 shadow-xs'
+                : 'bg-white dark:bg-ios-darkCard text-ios-gray hover:text-gray-800 dark:hover:text-gray-200'
+            }"
+          >
+            ${escapeHtml(cat.label)}
+          </button>
+        `;
+      }).join('');
+
+      // 필터 바 우측 끝 '+ 관리' 버튼
+      const manageBtn = `
+        <button
+          onclick="openCategoryModal()"
+          class="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 border border-dashed border-ios-blue/50 dark:border-ios-darkBlue/50 text-ios-blue dark:text-ios-darkBlue bg-blue-500/5 active:scale-95 transition-transform"
+        >
+          + 관리
+        </button>
+      `;
+
+      container.innerHTML = allBtn + catBtns + manageBtn;
+    }
+
+    function setCategoryFilter(catId) {
+      selectedCategoryFilter = catId;
+      renderCategoryFilters();
+      renderTasks();
+    }
+
+    function openCategoryModal() {
+      document.getElementById('new-category-name').value = '';
+      renderColorPicker();
+      renderModalCategoryManageList();
+      document.getElementById('category-modal').classList.remove('hidden');
+    }
+
+    function closeCategoryModal() {
+      document.getElementById('category-modal').classList.add('hidden');
+      // 만약 할 일 모달이 열려 있다면 선택 그리드도 최신화
+      if (!document.getElementById('task-modal').classList.contains('hidden')) {
+        if (!categories.some(c => c.id === modalSelectedCategory)) {
+          modalSelectedCategory = categories[0].id;
+        }
+        renderModalOptions();
+      }
+    }
+
+    function renderColorPicker() {
+      const picker = document.getElementById('category-color-picker');
+      picker.innerHTML = COLOR_THEMES.map(theme => {
+        const isSelected = selectedNewCategoryColor === theme.id;
+        return `
+          <button
+            type="button"
+            onclick="selectedNewCategoryColor='${theme.id}'; renderColorPicker();"
+            aria-label="${theme.name}"
+            class="w-6 h-6 rounded-full ${theme.dot} transition-transform ${
+              isSelected ? 'ring-2 ring-offset-2 ring-gray-900 dark:ring-white dark:ring-offset-ios-darkElevated scale-110' : 'opacity-75 hover:opacity-100'
+            }"
+          ></button>
+        `;
+      }).join('');
+    }
+
+    function addNewCategory(name) {
+      const trimmed = name.trim();
+      if (!trimmed) {
+        showToast('카테고리 이름을 입력해 주세요');
+        return;
+      }
+      if (categories.some(c => c.label === trimmed)) {
+        showToast('이미 같은 이름의 카테고리가 있어요');
+        return;
+      }
+
+      const newCat = {
+        id: 'cat_' + Date.now(),
+        label: trimmed,
+        colorId: selectedNewCategoryColor
+      };
+
+      categories.push(newCat);
+      saveCategories();
+      renderAll();
+      renderModalCategoryManageList();
+      document.getElementById('new-category-name').value = '';
+      showToast(`'${trimmed}' 카테고리가 추가되었어요`);
+    }
+
+    function deleteCategory(catId) {
+      if (categories.length <= 1) {
+        showToast('최소 1개의 카테고리는 남아 있어야 해요');
+        return;
+      }
+
+      const target = categories.find(c => c.id === catId);
+      categories = categories.filter(c => c.id !== catId);
+      const fallbackId = categories[0].id;
+
+      // 삭제된 카테고리에 속해 있던 할 일은 첫 번째 카테고리로 안전하게 재할당
+      let reassigned = false;
+      tasks.forEach(t => {
+        if (t.category === catId) {
+          t.category = fallbackId;
+          reassigned = true;
+        }
+      });
+
+      if (selectedCategoryFilter === catId) {
+        selectedCategoryFilter = 'all';
+      }
+
+      saveCategories();
+      if (reassigned) saveTasks();
+
+      renderAll();
+      renderModalCategoryManageList();
+      showToast(`'${target ? target.label : ''}' 카테고리가 삭제되었어요`);
+    }
+
+    function renderModalCategoryManageList() {
+      const listEl = document.getElementById('modal-category-manage-list');
+      listEl.innerHTML = categories.map(cat => {
+        const meta = getCategoryMeta(cat.id);
+        const count = tasks.filter(t => t.category === cat.id).length;
+        return `
+          <div class="flex items-center justify-between px-4 py-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-2.5 h-2.5 rounded-full ${meta.dot}"></span>
+              <span class="text-sm font-semibold">${escapeHtml(cat.label)}</span>
+              <span class="text-xs text-ios-gray">(${count}개)</span>
+            </div>
+            <button
+              type="button"
+              onclick="deleteCategory('${cat.id}')"
+              class="text-xs font-semibold px-2.5 py-1 rounded-lg ${
+                categories.length <= 1
+                  ? 'text-gray-300 dark:text-gray-600 cursor-not-allowed'
+                  : 'text-ios-red bg-red-500/10 active:opacity-70'
+              }"
+            >
+              삭제
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSettingsCategoryList() {
+      const listEl = document.getElementById('settings-category-list');
+      if (!listEl) return;
+
+      listEl.innerHTML = categories.map(cat => {
+        const meta = getCategoryMeta(cat.id);
+        const count = tasks.filter(t => t.category === cat.id).length;
+        return `
+          <div class="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xs font-semibold px-2.5 py-0.5 rounded-md ${meta.badge}">
+                ${escapeHtml(cat.label)}
+              </span>
+              <span class="text-xs text-ios-gray">할 일 ${count}개</span>
+            </div>
+            <button
+              type="button"
+              onclick="deleteCategory('${cat.id}')"
+              class="text-xs font-medium text-ios-gray hover:text-ios-red px-2 py-1"
+            >
+              삭제
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==========================================
+    // 7. 할 일 (Tasks) 렌더링 및 CRUD
+    // ==========================================
+    function renderTasks() {
+      const listEl = document.getElementById('task-list');
+      const filtered = selectedCategoryFilter === 'all'
+        ? tasks
+        : tasks.filter(t => t.category === selectedCategoryFilter);
+
+      // 미완료 항목 상단, 완료 항목 하단 정렬
+      const sorted = [...filtered].sort((a, b) => Number(a.completed) - Number(b.completed));
+
+      // 진행률 업데이트 (전체 기준)
+      const total = tasks.length;
+      const done = tasks.filter(t => t.completed).length;
+      const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+
+      document.getElementById('progress-percent').textContent = `${percent}%`;
+      document.getElementById('progress-count').textContent = `(${done}/${total} 완료)`;
+      document.getElementById('progress-bar').style.width = `${percent}%`;
+
+      const badge = document.getElementById('progress-badge');
+      if (total === 0) badge.textContent = '할 일 없음';
+      else if (percent === 100) badge.textContent = '모두 완료! 🎉';
+      else if (percent >= 50) badge.textContent = '잘하고 있어요!';
+      else badge.textContent = '진행 중';
+
+      const completedActions = document.getElementById('completed-actions');
+      if (done > 0) completedActions.classList.remove('hidden');
+      else completedActions.classList.add('hidden');
+
+      if (sorted.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-white/60 dark:bg-ios-darkCard/60 rounded-2xl py-12 px-4 text-center">
+            <p class="text-sm font-medium text-ios-gray">등록된 할 일이 없습니다.</p>
+            <p class="text-xs text-ios-gray/80 mt-1">위 입력창이나 우측 상단 + 버튼으로 추가해 보세요.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = sorted.map(task => {
+        const cat = getCategoryMeta(task.category);
+        const prio = PRIORITIES.find(p => p.id === task.priority) || PRIORITIES[1];
+
+        return `
+          <div class="group bg-white dark:bg-ios-darkCard rounded-2xl p-3.5 shadow-sm flex items-center gap-3 transition-all ${task.completed ? 'opacity-60' : ''}">
+            <!-- iOS 원형 체크 버튼 -->
+            <button
+              onclick="toggleTask('${task.id}', this)"
+              aria-label="완료 체크"
+              class="w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                task.completed
+                  ? 'bg-ios-blue dark:bg-ios-darkBlue border-ios-blue dark:border-ios-darkBlue text-white'
+                  : 'border-gray-300 dark:border-gray-600'
+              }"
+            >
+              ${task.completed ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>` : ''}
+            </button>
+
+            <!-- 할 일 본문 및 메타 배지 (탭 시 수정 모달) -->
+            <div onclick="openTaskModal('${task.id}')" class="flex-1 min-w-0 cursor-pointer">
+              <p class="text-sm font-medium leading-snug break-words ${task.completed ? 'line-through text-ios-gray' : 'text-gray-900 dark:text-white'}">
+                ${escapeHtml(task.text)}
+              </p>
+              <div class="flex items-center gap-2 mt-1.5">
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-md ${cat.badge}">
+                  ${escapeHtml(cat.label)}
+                </span>
+                <span class="inline-flex items-center gap-1 text-[10px] font-medium text-ios-gray">
+                  <span class="w-1.5 h-1.5 rounded-full ${prio.dot}"></span>
+                  우선순위 ${prio.label}
+                </span>
+              </div>
+            </div>
+
+            <!-- 삭제 버튼 -->
+            <button
+              onclick="deleteTask('${task.id}')"
+              aria-label="할 일 삭제"
+              class="p-2 text-ios-gray hover:text-ios-red active:scale-90 transition-all shrink-0"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleTask(id, btnEl) {
+      const idx = tasks.findIndex(t => t.id === id);
+      if (idx === -1) return;
+      tasks[idx].completed = !tasks[idx].completed;
+      if (btnEl) btnEl.classList.add('animate-check');
+      saveTasks();
+      setTimeout(renderTasks, 160);
+    }
+
+    function deleteTask(id) {
+      tasks = tasks.filter(t => t.id !== id);
+      saveTasks();
+      renderTasks();
+      renderSettingsCategoryList();
+      showToast('할 일이 삭제되었습니다');
+    }
+
+    function clearCompletedTasks() {
+      tasks = tasks.filter(t => !t.completed);
+      saveTasks();
+      renderTasks();
+      renderSettingsCategoryList();
+      showToast('완료된 항목을 정리했습니다');
+    }
+
+    // 할 일 모달 제어
+    function openTaskModal(taskId = null) {
+      editingTaskId = taskId;
+      const modal = document.getElementById('task-modal');
+      const titleEl = document.getElementById('task-modal-title');
+      const inputEl = document.getElementById('modal-task-text');
+      const defaultCatId = categories[0] ? categories[0].id : 'cat_school';
+
+      if (taskId) {
+        const task = tasks.find(t => t.id === taskId);
+        if (!task) return;
+        titleEl.textContent = '할 일 수정';
+        inputEl.value = task.text;
+        modalSelectedCategory = categories.some(c => c.id === task.category) ? task.category : defaultCatId;
+        modalSelectedPriority = task.priority;
+      } else {
+        titleEl.textContent = '새 할 일';
+        inputEl.value = '';
+        modalSelectedCategory = selectedCategoryFilter !== 'all' ? selectedCategoryFilter : defaultCatId;
+        modalSelectedPriority = 'medium';
+      }
+
+      renderModalOptions();
+      modal.classList.remove('hidden');
+      setTimeout(() => inputEl.focus(), 100);
+    }
+
+    function closeTaskModal() {
+      document.getElementById('task-modal').classList.add('hidden');
+      editingTaskId = null;
+    }
+
+    function renderModalOptions() {
+      const catContainer = document.getElementById('modal-category-options');
+      catContainer.innerHTML = categories.map(cat => {
+        const selected = modalSelectedCategory === cat.id;
+        return `
+          <button
+            type="button"
+            onclick="modalSelectedCategory='${cat.id}'; renderModalOptions();"
+            class="py-2 px-2 rounded-xl text-xs font-semibold border truncate transition-all ${
+              selected
+                ? 'bg-ios-blue dark:bg-ios-darkBlue text-white border-transparent'
+                : 'bg-white dark:bg-ios-darkElevated text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700'
+            }"
+          >
+            ${escapeHtml(cat.label)}
+          </button>
+        `;
+      }).join('');
+
+      const prioContainer = document.getElementById('modal-priority-options');
+      prioContainer.innerHTML = PRIORITIES.map(prio => {
+        const selected = modalSelectedPriority === prio.id;
+        return `
+          <button
+            type="button"
+            onclick="modalSelectedPriority='${prio.id}'; renderModalOptions();"
+            class="py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+              selected
+                ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900 border-transparent'
+                : 'bg-white dark:bg-ios-darkElevated text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700'
+            }"
+          >
+            <span class="w-2 h-2 rounded-full ${prio.dot}"></span>
+            ${prio.label}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function saveTaskFromModal() {
+      const text = document.getElementById('modal-task-text').value.trim();
+      if (!text) {
+        showToast('할 일 내용을 입력해 주세요');
+        return;
+      }
+
+      if (editingTaskId) {
+        const idx = tasks.findIndex(t => t.id === editingTaskId);
+        if (idx !== -1) {
+          tasks[idx].text = text;
+          tasks[idx].category = modalSelectedCategory;
+          tasks[idx].priority = modalSelectedPriority;
+        }
+        showToast('할 일이 수정되었습니다');
+      } else {
+        tasks.unshift({
+          id: 'st_' + Date.now(),
+          text,
+          category: modalSelectedCategory,
+          priority: modalSelectedPriority,
+          completed: false,
+          createdAt: Date.now()
+        });
+        showToast('새 할 일이 추가되었습니다');
+      }
+
+      saveTasks();
+      renderTasks();
+      renderSettingsCategoryList();
+      closeTaskModal();
+    }
+
+    // ==========================================
+    // 8. 빠른 메모 (Quick Notes) 렌더링 및 CRUD
+    // ==========================================
+    function renderNotes() {
+      const listEl = document.getElementById('note-list');
+      const query = document.getElementById('note-search-input').value.trim().toLowerCase();
+
+      const filtered = notes.filter(n =>
+        n.title.toLowerCase().includes(query) || n.body.toLowerCase().includes(query)
+      );
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-white/60 dark:bg-ios-darkCard/60 rounded-2xl py-12 px-4 text-center">
+            <p class="text-sm font-medium text-ios-gray">${query ? '검색 결과가 없습니다.' : '작성된 메모가 없습니다.'}</p>
+            <p class="text-xs text-ios-gray/80 mt-1">우측 상단 + 버튼을 눌러 첫 메모를 남겨보세요.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(note => {
+        const dateStr = formatRelativeDate(note.updatedAt);
+        return `
+          <div onclick="openNoteModal('${note.id}')" class="bg-white dark:bg-ios-darkCard rounded-2xl p-4 shadow-sm active:scale-[0.99] transition-transform cursor-pointer relative">
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="text-base font-bold text-gray-900 dark:text-white line-clamp-1">
+                ${escapeHtml(note.title || '제목 없음')}
+              </h3>
+              <button
+                onclick="event.stopPropagation(); deleteNote('${note.id}')"
+                aria-label="메모 삭제"
+                class="p-1 text-ios-gray hover:text-ios-red shrink-0"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <p class="text-xs text-gray-600 dark:text-gray-300 mt-1.5 line-clamp-3 whitespace-pre-line leading-relaxed">
+              ${escapeHtml(note.body)}
+            </p>
+            <p class="text-[11px] text-ios-gray mt-3">${dateStr}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openNoteModal(noteId = null) {
+      editingNoteId = noteId;
+      const modal = document.getElementById('note-modal');
+      const titleInput = document.getElementById('modal-note-title');
+      const bodyInput = document.getElementById('modal-note-body');
+      const dateLabel = document.getElementById('note-modal-date');
+
+      if (noteId) {
+        const note = notes.find(n => n.id === noteId);
+        if (!note) return;
+        titleInput.value = note.title;
+        bodyInput.value = note.body;
+        dateLabel.textContent = formatRelativeDate(note.updatedAt);
+      } else {
+        titleInput.value = '';
+        bodyInput.value = '';
+        dateLabel.textContent = '새 메모';
+      }
+
+      modal.classList.remove('hidden');
+      setTimeout(() => titleInput.focus(), 100);
+    }
+
+    function closeNoteModal() {
+      document.getElementById('note-modal').classList.add('hidden');
+      editingNoteId = null;
+    }
+
+    function saveNoteFromModal() {
+      const title = document.getElementById('modal-note-title').value.trim();
+      const body = document.getElementById('modal-note-body').value.trim();
+
+      if (!title && !body) {
+        closeNoteModal();
+        return;
+      }
+
+      if (editingNoteId) {
+        const idx = notes.findIndex(n => n.id === editingNoteId);
+        if (idx !== -1) {
+          notes[idx].title = title || '제목 없음';
+          notes[idx].body = body;
+          notes[idx].updatedAt = Date.now();
+        }
+        showToast('메모가 저장되었습니다');
+      } else {
+        notes.unshift({
+          id: 'sn_' + Date.now(),
+          title: title || '제목 없음',
+          body,
+          updatedAt: Date.now()
+        });
+        showToast('새 메모가 작성되었습니다');
+      }
+
+      saveNotes();
+      renderNotes();
+      closeNoteModal();
+    }
+
+    function deleteNote(id) {
+      notes = notes.filter(n => n.id !== id);
+      saveNotes();
+      renderNotes();
+      showToast('메모가 삭제되었습니다');
+    }
+
+    // ==========================================
+    // 9. 데이터 관리 및 유틸리티
+    // ==========================================
+    function resetSampleData() {
+      categories = [...DEFAULT_CATEGORIES];
+      tasks = [...SAMPLE_TASKS];
+      notes = [...SAMPLE_NOTES];
+      selectedCategoryFilter = 'all';
+      saveCategories();
+      saveTasks();
+      saveNotes();
+      renderAll();
+      showToast('기본 카테고리와 예시가 복원되었습니다');
+    }
+
+    function openConfirmModal() {
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+    }
+
+    function wipeAllData() {
+      tasks = [];
+      notes = [];
+      saveTasks();
+      saveNotes();
+      renderAll();
+      closeConfirmModal();
+      showToast('모든 할 일과 메모가 삭제되었습니다');
+    }
+
+    function bindEvents() {
+      // 테마 토글 버튼
+      document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
+
+      // 상단 + 버튼 (현재 탭에 맞는 추가 모달 열기)
+      document.getElementById('header-add-btn').addEventListener('click', () => {
+        if (currentTab === 'tasks') openTaskModal();
+        else if (currentTab === 'notes') openNoteModal();
+      });
+
+      // 빠른 할 일 인라인 추가 폼
+      document.getElementById('quick-task-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('quick-task-input');
+        const text = input.value.trim();
+        if (!text) return;
+
+        const defaultCatId = categories[0] ? categories[0].id : 'cat_school';
+        tasks.unshift({
+          id: 'st_' + Date.now(),
+          text,
+          category: selectedCategoryFilter !== 'all' ? selectedCategoryFilter : defaultCatId,
+          priority: 'medium',
+          completed: false,
+          createdAt: Date.now()
+        });
+
+        input.value = '';
+        saveTasks();
+        renderTasks();
+        renderSettingsCategoryList();
+        showToast('할 일이 추가되었습니다');
+      });
+
+      // 새 카테고리 추가 폼
+      document.getElementById('add-category-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('new-category-name');
+        addNewCategory(input.value);
+      });
+
+      // 메모 실시간 검색
+      document.getElementById('note-search-input').addEventListener('input', renderNotes);
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0');
+      }, 1800);
+    }
+
+    function formatRelativeDate(timestamp) {
+      const diff = Date.now() - timestamp;
+      const min = Math.floor(diff / 60000);
+      if (min < 1) return '방금 전';
+      if (min < 60) return `${min}분 전`;
+      const hour = Math.floor(min / 60);
+      if (hour < 24) return `${hour}시간 전`;
+      const d = new Date(timestamp);
+      return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>
